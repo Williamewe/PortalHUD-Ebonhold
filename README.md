@@ -11,6 +11,7 @@ The game's own map pins only show portals you have found within 60 yards. Portal
 - The nearest **closed** portal within range, with a timer until it reopens.
 - A line under the radar with the nearest open portal's distance, compass direction and zone.
 - A zone guide that ranks zones for your level by portal count and how far apart the portals are.
+- A key binding to show and hide the radar. Set it under Interface → AddOns → PortalHUD (`/phud options`), or under Key Bindings → PortalHUD.
 - A minimap button: left-click toggles the radar, right-click prints the nearest portals in chat, shift-click opens the zone guide.
 
 ## Install
@@ -24,6 +25,7 @@ The game's own map pins only show portals you have found within 60 yards. Portal
 | Command | What it does |
 |---|---|
 | `/phud` | Show or hide the radar |
+| `/phud options` | Open the settings, where you set the show/hide key |
 | `/phud list [n]` | Print the nearest open portals in chat, with map coordinates |
 | `/phud zones` | Open the zone guide for your level |
 | `/phud refresh` | Ask the server for this map's portal list again |

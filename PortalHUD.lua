@@ -403,6 +403,7 @@ SlashCmdList["PORTALHUD"] = function(msg)
     if cmd == "" then P.Toggle()
     elseif cmd == "list" then P.PrintList(tonumber(arg) or 5)
     elseif cmd == "zones" or cmd == "guide" then P.ShowGuide()
+    elseif cmd == "options" or cmd == "config" or cmd == "key" then P.ShowOptions()
     elseif cmd == "refresh" then P.RequestList(); say("Asked the server for this map's portal list.")
     elseif cmd == "range" and tonumber(arg) then db().range = tonumber(arg); say("Range " .. arg .. " yards.")
     elseif cmd == "size" and tonumber(arg) then db().size = tonumber(arg); say("Size " .. arg .. " px.")
@@ -411,6 +412,6 @@ SlashCmdList["PORTALHUD"] = function(msg)
     elseif cmd == "closed" and tonumber(arg) then db().maxClosed = math.max(0, tonumber(arg)); say("Showing up to " .. db().maxClosed .. " closed portals in range.")
     elseif cmd == "rotate" then db().rotate = not cfg("rotate"); say(cfg("rotate") and "HUD turns with you." or "HUD is north-up.")
     else
-        say("/phud - show/hide | /phud zones - best zones for your level | /phud list [n] - nearest open portals | /phud refresh | /phud range <yards> | /phud size <px> | /phud alpha <0-1> | /phud pins <n> | /phud closed <n> | /phud rotate")
+        say("/phud - show/hide | /phud options - key binding | /phud zones - best zones for your level | /phud list [n] - nearest open portals | /phud refresh | /phud range <yards> | /phud size <px> | /phud alpha <0-1> | /phud pins <n> | /phud closed <n> | /phud rotate")
     end
 end

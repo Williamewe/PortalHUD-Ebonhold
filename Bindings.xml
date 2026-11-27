@@ -1,0 +1,5 @@
+<Bindings>
+    <Binding name="PORTALHUD_TOGGLE" header="PORTALHUD">
+        PortalHUD.Toggle()
+    </Binding>
+</Bindings>
