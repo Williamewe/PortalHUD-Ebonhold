@@ -4,6 +4,8 @@ A free, public addon that makes portal farming easier: a FarmHud-style radar for
 
 The game's own map pins only show portals you have found within 60 yards. PortalHUD uses the portal spots the client already has, plus the live open/closed state the server already sends, to show where the nearest open portals are on your continent.
 
+IF you find a feature missing or wanted, either message me in-game (Derplaurd), on discord (ramabamabam), or create a PR and I'll look into it.
+
 ## Features
 
 - A see-through radar in the middle of the screen. Clicks pass through it, and it turns with your facing.
