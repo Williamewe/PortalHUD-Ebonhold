@@ -1,0 +1,11 @@
+## Interface: 30300
+## Title: PortalHUD
+## Notes: FarmHud-style overlay for Project Ebonhold's Demonic Portals: the nearest open portals on your continent, distance, direction and reopen timers. /phud
+## Author: EchoSim
+## Version: 1.0
+## OptionalDeps: ProjectEbonhold
+## SavedVariablesPerCharacter: PortalHUDDB
+
+Zones.lua
+ZoneGuide.lua
+PortalHUD.lua
