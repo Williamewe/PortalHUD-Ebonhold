@@ -1,6 +1,6 @@
 # PortalHUD
 
-A FarmHud-style radar for **Demonic Portals** on Project Ebonhold (WoW 3.3.5a).
+A free, public addon that makes portal farming easier: a FarmHud-style radar for **Demonic Portals** on Project Ebonhold (WoW 3.3.5a).
 
 The game's own map pins only show portals you have found within 60 yards. PortalHUD uses the portal spots the client already has, plus the live open/closed state the server already sends, to show where the nearest open portals are on your continent.
 
