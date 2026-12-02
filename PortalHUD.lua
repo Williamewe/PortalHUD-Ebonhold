@@ -113,28 +113,48 @@ local function zoneName(key)
     return z and z.name or "?"
 end
 
--- every portal spot on my continent: { id, x, y, zone, status = "open"|"closed"|"unknown", left = secs }
-function P.Spots(continent)
+-- The spots of a continent never change, so their records are built once per continent and
+-- reused: building fresh tables many times a second made the garbage collector stutter.
+local spotCache, spotCacheData = {}, nil
+local function continentSpots(continent)
     local data = ProjectEbonhold and ProjectEbonhold.PortalData
-    local out = {}
-    if not data then return out end
-    local st, now = P.state, GetTime()
-    local known = st.map == continent
+    if not data then return nil end
+    if spotCacheData ~= data then spotCache, spotCacheData = {}, data end
+    local list = spotCache[continent]
+    if list then return list end
+    list = {}
     for key, zone in pairs(data) do
         if zone.map == continent then
             for _, p in ipairs(zone.portals) do
-                local status, left = "unknown", nil
-                if known then
-                    local untilT = st.closed[p.id]
-                    if untilT and untilT > now then status, left = "closed", untilT - now
-                    elseif st.open then status = st.open[p.id] and "open" or "none"
-                    else status = "open" end
-                end
-                if status ~= "none" then
-                    out[#out + 1] = { id = p.id, x = p.x, y = p.y, zone = key, status = status, left = left }
-                end
+                list[#list + 1] = { id = p.id, x = p.x, y = p.y, zone = key }
             end
         end
+    end
+    spotCache[continent] = list
+    return list
+end
+
+-- sets s.status ("open" | "closed" | "unknown" | "none") and s.left (secs until it reopens)
+local function refreshStatus(s, st, known, now)
+    local status, left = "unknown", nil
+    if known then
+        local untilT = st.closed[s.id]
+        if untilT and untilT > now then status, left = "closed", untilT - now
+        elseif st.open then status = st.open[s.id] and "open" or "none"
+        else status = "open" end
+    end
+    s.status, s.left = status, left
+end
+
+-- every portal spot on my continent that may hold a portal (used by /phud list; not per frame)
+function P.Spots(continent)
+    local out, list = {}, continentSpots(continent)
+    if not list then return out end
+    local st, now = P.state, GetTime()
+    local known = st.map == continent
+    for _, s in ipairs(list) do
+        refreshStatus(s, st, known, now)
+        if s.status ~= "none" then out[#out + 1] = s end
     end
     return out
 end
@@ -191,47 +211,66 @@ local function compass(dN, dW)
     return DIRS[(math.floor(a / (math.pi / 4) + 0.5) % 8) + 1]
 end
 
+-- reused every update, so nothing new is allocated per frame
+local opens, closeds, draw = {}, {}, {}
+local function byD(a, b) return a.d < b.d end
+local function wipeList(t) for i = #t, 1, -1 do t[i] = nil end end
+local lastSize, lastAlpha
+
+-- SetText only when the text really changed
+local function setText(fs, text)
+    if fs.lastText ~= text then fs.lastText = text; fs:SetText(text) end
+end
+
 function P.UpdateHUD()
     if not hud or not hud:IsShown() then return end
     local size, range = cfg("size"), cfg("range")
-    hud:SetWidth(size); hud:SetHeight(size); hud:SetAlpha(cfg("alpha"))
+    if size ~= lastSize then hud:SetWidth(size); hud:SetHeight(size); lastSize = size end
+    local alpha = cfg("alpha")
+    if alpha ~= lastAlpha then hud:SetAlpha(alpha); lastAlpha = alpha end
     local px, py, continent = P.PlayerWorld()
     local used = 0
     if not px then
-        hud.title:SetText("PortalHUD - |cff888888position unknown here (instance or no map)|r")
-        nearestText:SetText("")
+        P.ZoneCheck()                               -- maybe the map shows another zone
+        setText(hud.title, "PortalHUD - |cff888888position unknown here (instance or no map)|r")
+        setText(nearestText, "")
         for i = 1, #pins do pins[i]:Hide() end
         return
     end
     local facing = cfg("rotate") and (GetPlayerFacing and GetPlayerFacing() or 0) or 0
-    hud.me:SetTexCoord(0, 1, 0, 1)
     local cosF, sinF = math.cos(facing), math.sin(facing)
     local radius = size / 2 - 12
     local scale = radius / range
-    local spots = P.Spots(continent)
+    local spots = continentSpots(continent) or opens   -- (empty list when PortalData is missing)
+    local st, now = P.state, GetTime()
+    local known = st.map == continent
     local bestOpen, bestD
     local nOpen, nClosed = 0, 0
-    local opens, closeds = {}, {}
-    for _, s in ipairs(spots) do
-        local dN, dW = s.x - px, s.y - py
-        s.dN, s.dW = dN, dW
-        s.d = math.sqrt(dN * dN + dW * dW)
-        if s.status == "open" then
-            nOpen = nOpen + 1
-            opens[#opens + 1] = s
-            if not bestD or s.d < bestD then bestOpen, bestD = s, s.d end
-        elseif s.status == "closed" then
-            nClosed = nClosed + 1
-            if s.d <= range then closeds[#closeds + 1] = s end
+    wipeList(opens); wipeList(closeds); wipeList(draw)
+    for i = 1, #spots do
+        local s = spots[i]
+        refreshStatus(s, st, known, now)
+        local status = s.status
+        if status == "open" or status == "closed" then
+            local dN, dW = s.x - px, s.y - py
+            s.dN, s.dW = dN, dW
+            s.d = math.sqrt(dN * dN + dW * dW)
+            if status == "open" then
+                nOpen = nOpen + 1
+                opens[#opens + 1] = s
+                if not bestD or s.d < bestD then bestOpen, bestD = s, s.d end
+            else
+                nClosed = nClosed + 1
+                if s.d <= range then closeds[#closeds + 1] = s end
+            end
         end
     end
     -- draw only the nearest few: open ones anywhere (on the rim when far), closed ones within range
-    local byD = function(a, b) return a.d < b.d end
     table.sort(opens, byD); table.sort(closeds, byD)
-    local draw = {}
     for i = 1, math.min(cfg("maxOpen"), #opens) do draw[#draw + 1] = opens[i] end
     for i = 1, math.min(cfg("maxClosed"), #closeds) do draw[#draw + 1] = closeds[i] end
-    for _, s in ipairs(draw) do
+    for i = 1, #draw do
+        local s = draw[i]
         local dN, dW, d = s.dN, s.dW, s.d
         do
             local e = -dW                          -- east
@@ -245,27 +284,34 @@ function P.UpdateHUD()
             p:ClearAllPoints()
             p:SetPoint("CENTER", hud, "CENTER", sx * scale, sy * scale)
             local small = far and 16 or 22
-            p:SetWidth(small); p:SetHeight(small)
-            if s.status == "open" then
-                p.icon:SetDesaturated(false); p.icon:SetVertexColor(1, 1, 1); p:SetAlpha(1)
-                p.text:SetText(far and string.format("%dyd", d) or string.format("|cff40ff40%dyd|r", d))
-            else
-                p.icon:SetDesaturated(true); p.icon:SetVertexColor(0.6, 0.6, 0.6); p:SetAlpha(0.8)
-                p.text:SetText("|cffbbbbbb" .. fmtTime(s.left) .. "|r")
+            if p.size ~= small then p:SetWidth(small); p:SetHeight(small); p.size = small end
+            local open = s.status == "open"
+            if p.open ~= open then
+                p.open = open
+                if open then
+                    p.icon:SetDesaturated(false); p.icon:SetVertexColor(1, 1, 1); p:SetAlpha(1)
+                else
+                    p.icon:SetDesaturated(true); p.icon:SetVertexColor(0.6, 0.6, 0.6); p:SetAlpha(0.8)
+                end
             end
-            p:Show()
+            if open then
+                setText(p.text, far and string.format("%dyd", d) or string.format("|cff40ff40%dyd|r", d))
+            else
+                setText(p.text, "|cffbbbbbb" .. fmtTime(s.left) .. "|r")
+            end
+            if not p:IsShown() then p:Show() end
         end
     end
-    for i = used + 1, #pins do pins[i]:Hide() end
-    if P.state.map ~= continent then
-        hud.title:SetText("PortalHUD - |cffffd100waiting for the portal list (/phud refresh)|r")
+    for i = used + 1, #pins do if pins[i]:IsShown() then pins[i]:Hide() end end
+    if not known then
+        setText(hud.title, "PortalHUD - |cffffd100waiting for the portal list (/phud refresh)|r")
     else
-        hud.title:SetText(string.format("PortalHUD - |cff40ff40%d open|r, %d closed on this continent", nOpen, nClosed))
+        setText(hud.title, string.format("PortalHUD - |cff40ff40%d open|r, %d closed on this continent", nOpen, nClosed))
     end
     if bestOpen then
-        nearestText:SetText(string.format("Nearest portal: |cff40ff40%d yd %s|r (%s)", bestD, compass(bestOpen.x - px, bestOpen.y - py), zoneName(bestOpen.zone)))
+        setText(nearestText, string.format("Nearest portal: |cff40ff40%d yd %s|r (%s)", bestD, compass(bestOpen.x - px, bestOpen.y - py), zoneName(bestOpen.zone)))
     else
-        nearestText:SetText("|cff888888No open portal known on this continent|r")
+        setText(nearestText, "|cff888888No open portal known on this continent|r")
     end
 end
 
@@ -283,9 +329,16 @@ function P.Toggle(on)
     end
 end
 
--- keep the world map pointed at my zone (when it is closed), so map positions are mine
+-- Point the (closed) world map back at my zone, but only when it doesn't show where I am.
+-- SetMapToCurrentZone fires WORLD_MAP_UPDATE, which makes every map addon redraw its pins, so
+-- calling it on a timer caused the lag spikes. Now: only when needed, at most every 3 s.
+local lastZoneFix = 0
 function P.ZoneCheck()
     if WorldMapFrame and WorldMapFrame:IsShown() then return end
+    if P.PlayerWorld() then return end             -- the map already shows where I am
+    local now = GetTime()
+    if now - lastZoneFix < 3 then return end
+    lastZoneFix = now
     if SetMapToCurrentZone then SetMapToCurrentZone() end
 end
 
@@ -368,10 +421,6 @@ end
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
 ev:RegisterEvent("CHAT_MSG_ADDON")
-ev:RegisterEvent("ZONE_CHANGED_NEW_AREA")
-ev:RegisterEvent("ZONE_CHANGED")
-ev:RegisterEvent("ZONE_CHANGED_INDOORS")
-ev:RegisterEvent("PLAYER_ENTERING_WORLD")
 ev:SetScript("OnEvent", function(_, event, ...)
     if event == "CHAT_MSG_ADDON" then
         P.OnAddonMessage(...)
@@ -380,18 +429,18 @@ ev:SetScript("OnEvent", function(_, event, ...)
         makeHUD()
         P.minimap = minimapButton()
         if cfg("shown") then P.Toggle(true) end
-    else
-        P.ZoneCheck()
     end
 end)
 
-local acc, zoneAcc = 0, 0
+-- 20 redraws a second keeps the turning smooth; an update allocates (almost) nothing now, and the
+-- ticker does nothing while the radar is hidden
+local acc = 0
 local ticker = CreateFrame("Frame")
 ticker:SetScript("OnUpdate", function(_, el)
-    acc, zoneAcc = acc + el, zoneAcc + el
+    if not hud or not hud:IsShown() then return end
+    acc = acc + el
     if acc < 0.05 then return end
     acc = 0
-    if zoneAcc > 2 then zoneAcc = 0; if hud and hud:IsShown() then P.ZoneCheck() end end
     P.UpdateHUD()
 end)
 
